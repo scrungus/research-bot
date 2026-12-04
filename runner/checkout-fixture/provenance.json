@@ -1,0 +1,25 @@
+{
+  "cli": {
+    "manifest": "sha256:57accf02713a4acc9959c30b3ff95f60aa54f8197a18c98e402164c08ea8b451",
+    "config": "sha256:56e99e16cd4b8115427730a096b5bc48df33f065668745ce474a159524bee93d",
+    "files": {
+      "bin/bwrap": "62bb002461b1474e4ceaee9b2d7eac5610fdc994b57221a2747482159ec433c4",
+      "lib/ld-musl-x86_64.so.1": "01e3b793ecda1146c4853dfa350e0515f2137f380fb9fa2370428f7bf9481148",
+      "usr/lib/libcap.so.2": "dfa7a953d1e8f6f43a74e38c8a331fa6ea0f9c996ab917c70780715a84ede5a2",
+      "etc/ssl/certs/ca-certificates.crt": "5961c0a3c65459931c023e0075c09733f09aea4ca439cb85bc4a08bb4f3f568b",
+      "etc/arc-source-edits.json": "e8d2321a1a9fcdbc5d2b2e5858f056845ae73fd61183c286ab2d151fa3933edd",
+      "bin/codex": "fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63",
+      "bin/arc-sentinel": "5f22f0b82e07bca02626508ec0528091adbe5b7a33dd9e2a694c4b920d49214f",
+      "bin/arc-supervise": "0e97a2ed73b0380eb1f58ada8bd32fdf329abc84448785f2eeab44196f74ce84",
+      "bin/codex-code-mode-host": "ce6427e9edfadc3bf1fbc0c60b4724eff534e4dabd1193185897c87ce5838da8"
+    }
+  },
+  "control": {
+    "config": "sha256:54b54d58a98ec2a8aeae086081298e20569432fe298ee564635c3d5bfaaa32a9",
+    "files": {
+      "fixture/cargo-feedback": "5b03d945dcd036c1c70c26976c80f8aef94ee76e972ff436d14d8b4e9fdd77f3",
+      "fixture/fixture.py": "225f0b4df7e271ebecafa0a2d67229f3568ab0859931c56c30c981efa23df337"
+    },
+    "manifest": "sha256:42123bf9e94ec172e473e425e56afacf9a64dda9fd277aaab2c68e88aad6624e"
+  }
+}

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+dest=${1:?new output directory required}
+mkdir -m 700 "$dest"
+dest=$(realpath "$dest")
+src=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+base=docker.io/library/python@sha256:1475c4f5b6bcb7d35e57661d6f5d7429ec4041275633c15f2b49350ac898276d
+cp "$src/Containerfile.cli" Containerfile
+cp "$src/source-edits.schema.json" .
+cp "$HOME/.local/bin/codex" codex
+cp "$(dirname "$(readlink -f "$HOME/.local/bin/codex")")/codex-code-mode-host" .
+echo 'fd23df981d9e8453e0ce40dd40017ea0d171bc46d78e47dde3ce793ee31d9d63  codex' | sha256sum -c
+echo 'ce6427e9edfadc3bf1fbc0c60b4724eff534e4dabd1193185897c87ce5838da8  codex-code-mode-host' | sha256sum -c
+CGO_ENABLED=0 GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go build -trimpath -o supervisor "$src/checkout-fixture/supervise.go"
+echo 'COPY --chmod=0555 supervisor /bin/arc-supervise' >> Containerfile
+cc -static -O2 -o sentinel "$src/sentinel.c"
+echo 'COPY --chmod=0555 codex-code-mode-host /bin/codex-code-mode-host' >> Containerfile
+# Reuse only the existing verified offline Alpine/bubblewrap build stage.
+podman build --pull=never --network=none --http-proxy=false --iidfile "$tmp/cli.id" -f Containerfile .
+mkdir control
+cp "$src/checkout-fixture/fixture.py" control/
+CGO_ENABLED=0 GO111MODULE=off GOPROXY=off GOTOOLCHAIN=local go build -trimpath -o control/cargo-feedback "$src/cargo-feedback/main.go"
+printf 'FROM %s\nCOPY --chmod=0555 fixture.py cargo-feedback /fixture/\nUSER 65532:65532\n' "$base" > control/Containerfile
+podman build --pull=never --network=none --http-proxy=false --iidfile "$tmp/control.id" control
+sha256sum codex codex-code-mode-host sentinel supervisor control/{fixture.py,cargo-feedback} > "$dest/inputs.sha256"
+for role in cli control; do
+  podman push --digestfile "$dest/$role.digest" "$(cat "$role.id")" "oci:$dest/$role:fixture"
+  skopeo inspect --raw "oci:$dest/$role:fixture" | sha256sum | cut -d' ' -f1 | grep -Fx "$(cut -d: -f2 "$dest/$role.digest")"
+  cp "$role.id" "$dest/$role.id"
+done

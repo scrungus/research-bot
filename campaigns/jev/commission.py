@@ -351,6 +351,8 @@ def main():
     if args.async_policy:
         if not catalog or not args.worker_only:
             parser.error("async pilot requires --worker-only and --worker-catalog")
+        if any(key in os.environ for key in ("ARC_WORKER_EXECUTORS_FILE", "ARC_WORKER_EXECUTORS_SHA256")):
+            raise ValueError("explicit worker executor registries require serial admission")
         from . import async_workers
         async_config = async_workers.policy(args.async_policy, args.async_policy_sha256, catalog)
         if args.emergency_max_calls is not None:

@@ -99,7 +99,10 @@ class Codex:
                 raise source_edits.Rejected("envelope_size")
             value = json.loads(message)
             if edits:
-                value = source_edits.apply(context, value)
+                proposal = value
+                value = source_edits.apply(context, proposal)
+                if getattr(record_launch, "worker_executor", None) == "k3s":
+                    record_launch.scoped_edits = proposal
         except source_edits.Rejected as exc:
             raise Failure("invalid_output", observed, output_sha=digest(proc.stdout), subtype=str(exc)) from None
         except json.JSONDecodeError:
@@ -114,7 +117,7 @@ class SnapshotCodex(Codex):
                                 model_selection=True, effort_selection=True)
 
     def infer(self, request, record_launch):
-        if request.workspace == "none":
+        if request.workspace == "none" or getattr(record_launch, "worker_executor", None) == "k3s":
             return super().infer(request, record_launch)
         from . import snapshot_run
         route = ["plan"] if not self.slot else (

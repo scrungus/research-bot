@@ -1,0 +1,409 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "Job",
+  "metadata": {
+    "name": "arc-checkout-00000000-0000-4000-8000-000000000001",
+    "namespace": "arc"
+  },
+  "spec": {
+    "completions": 1,
+    "parallelism": 1,
+    "backoffLimit": 0,
+    "activeDeadlineSeconds": 180,
+    "ttlSecondsAfterFinished": 3600,
+    "template": {
+      "spec": {
+        "restartPolicy": "Never",
+        "serviceAccountName": "arc-workload",
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "runAsGroup": 65532,
+          "fsGroup": 65532,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "initContainers": [
+          {
+            "name": "seed",
+            "image": "localhost/arc-fixture-control@sha256:42123bf9e94ec172e473e425e56afacf9a64dda9fd277aaab2c68e88aad6624e",
+            "imagePullPolicy": "Never",
+            "command": [
+              "python",
+              "-I",
+              "-B",
+              "/fixture/fixture.py"
+            ],
+            "args": [
+              "seed"
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "250m",
+                "memory": "128Mi",
+                "ephemeral-storage": "32Mi"
+              },
+              "limits": {
+                "cpu": "250m",
+                "memory": "128Mi",
+                "ephemeral-storage": "160Mi"
+              }
+            },
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "runAsGroup": 65532,
+              "readOnlyRootFilesystem": true,
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "work",
+                "mountPath": "/work"
+              },
+              {
+                "name": "ipc",
+                "mountPath": "/arc-check"
+              }
+            ]
+          },
+          {
+            "name": "issuer",
+            "image": "localhost/arc-fixture-control@sha256:42123bf9e94ec172e473e425e56afacf9a64dda9fd277aaab2c68e88aad6624e",
+            "imagePullPolicy": "Never",
+            "command": [
+              "python",
+              "-I",
+              "-B",
+              "/fixture/fixture.py"
+            ],
+            "args": [
+              "issuer"
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "150m",
+                "memory": "64Mi",
+                "ephemeral-storage": "32Mi"
+              },
+              "limits": {
+                "cpu": "150m",
+                "memory": "64Mi",
+                "ephemeral-storage": "160Mi"
+              }
+            },
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "runAsGroup": 65532,
+              "readOnlyRootFilesystem": true,
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "restartPolicy": "Always",
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "python",
+                  "-I",
+                  "-c",
+                  "import socket; socket.create_connection(('127.0.0.1',8787),1).close()"
+                ]
+              },
+              "periodSeconds": 1,
+              "failureThreshold": 15
+            }
+          },
+          {
+            "name": "checker",
+            "image": "docker.io/library/rust@sha256:45c1c35cd364b8055e9e86f8ecd3e8c874b2dcb658d8a4f94b5d111aa0d651a2",
+            "imagePullPolicy": "Never",
+            "command": [
+              "sh",
+              "-ec"
+            ],
+            "args": [
+              "mkdir -p /tmp/vendor; exec /arc-check/cargo-feedback serve"
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "850m",
+                "memory": "448Mi",
+                "ephemeral-storage": "32Mi"
+              },
+              "limits": {
+                "cpu": "850m",
+                "memory": "448Mi",
+                "ephemeral-storage": "160Mi"
+              }
+            },
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "runAsGroup": 65532,
+              "readOnlyRootFilesystem": true,
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "work",
+                "mountPath": "/work",
+                "readOnly": true
+              },
+              {
+                "name": "ipc",
+                "mountPath": "/arc-check"
+              },
+              {
+                "name": "tmp",
+                "mountPath": "/tmp"
+              }
+            ],
+            "restartPolicy": "Always",
+            "env": [
+              {
+                "name": "HOME",
+                "value": "/tmp"
+              },
+              {
+                "name": "CARGO_HOME",
+                "value": "/tmp/cargo"
+              },
+              {
+                "name": "CARGO_TARGET_DIR",
+                "value": "/tmp/target"
+              },
+              {
+                "name": "CARGO_NET_OFFLINE",
+                "value": "true"
+              }
+            ],
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "test",
+                  "-S",
+                  "/arc-check/check.sock"
+                ]
+              },
+              "periodSeconds": 1,
+              "failureThreshold": 15
+            }
+          },
+          {
+            "name": "worker",
+            "image": "localhost/arc-fixture-cli@sha256:57accf02713a4acc9959c30b3ff95f60aa54f8197a18c98e402164c08ea8b451",
+            "imagePullPolicy": "Never",
+            "command": [
+              "/bin/arc-supervise"
+            ],
+            "args": [
+              "-a",
+              "never",
+              "--disable",
+              "shell_tool",
+              "--disable",
+              "plugins",
+              "--disable",
+              "multi_agent",
+              "--disable",
+              "multi_agent_v2",
+              "--disable",
+              "view_image",
+              "-c",
+              "project_doc_max_bytes=0",
+              "-c",
+              "web_search=\"disabled\"",
+              "-c",
+              "permissions.arc.extends=\":read-only\"",
+              "-c",
+              "permissions.arc.filesystem={\"/profile\"=\"deny\",\"/work/snapshot\"=\"write\"}",
+              "-c",
+              "default_permissions=\"arc\"",
+              "-c",
+              "mcp_servers.arc.command=\"/arc-check/cargo-feedback\"",
+              "-c",
+              "mcp_servers.arc.enabled_tools=[\"cargo_check\"]",
+              "-c",
+              "mcp_servers.arc.tools.cargo_check.approval_mode=\"approve\"",
+              "-c",
+              "mcp_servers.arc.tools.cargo_check.output_token_limit=128",
+              "-c",
+              "mcp_servers.arc.required=true",
+              "-c",
+              "model_provider=\"fixture\"",
+              "-c",
+              "model_providers.fixture.name=\"fixture\"",
+              "-c",
+              "model_providers.fixture.base_url=\"http://127.0.0.1:8787/v1\"",
+              "-c",
+              "model_providers.fixture.wire_api=\"responses\"",
+              "exec",
+              "--json",
+              "--ephemeral",
+              "--ignore-rules",
+              "--ignore-user-config",
+              "--skip-git-repo-check",
+              "Complete the fixed synthetic Rust edit. Use the registered cargo_check before correcting it."
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "1",
+                "memory": "512Mi",
+                "ephemeral-storage": "32Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "512Mi",
+                "ephemeral-storage": "160Mi"
+              }
+            },
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "runAsGroup": 65532,
+              "readOnlyRootFilesystem": true,
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "work",
+                "mountPath": "/work"
+              },
+              {
+                "name": "profile",
+                "mountPath": "/profile"
+              },
+              {
+                "name": "ipc",
+                "mountPath": "/arc-check",
+                "readOnly": true
+              },
+              {
+                "name": "worker-tmp",
+                "mountPath": "/tmp"
+              }
+            ],
+            "env": [
+              {
+                "name": "ARC_OPERATION",
+                "value": "00000000-0000-4000-8000-000000000001"
+              },
+              {
+                "name": "ARC_POD_UID",
+                "valueFrom": {
+                  "fieldRef": {
+                    "fieldPath": "metadata.uid"
+                  }
+                }
+              }
+            ],
+            "workingDir": "/work"
+          }
+        ],
+        "containers": [
+          {
+            "name": "collector",
+            "image": "localhost/arc-fixture-control@sha256:42123bf9e94ec172e473e425e56afacf9a64dda9fd277aaab2c68e88aad6624e",
+            "imagePullPolicy": "Never",
+            "command": [
+              "python",
+              "-I",
+              "-B",
+              "/fixture/fixture.py"
+            ],
+            "args": [
+              "collect",
+              "{\"base_sha256\": \"13495588546e135093cc19bdfe326dc5342e7c4f32453e1b110789e51795285f\", \"environment\": \"9e53bbab78a36d47a7dca1ba8d4073cee7f3dc89298275fb9576dd2a071e97e7\", \"operation\": \"00000000-0000-4000-8000-000000000001\", \"path\": \"src/main.rs\", \"revision\": \"607bf742f4afcac3c157db0527980ec2595384cf\"}"
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "250m",
+                "memory": "128Mi",
+                "ephemeral-storage": "32Mi"
+              },
+              "limits": {
+                "cpu": "250m",
+                "memory": "128Mi",
+                "ephemeral-storage": "160Mi"
+              }
+            },
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "runAsGroup": 65532,
+              "readOnlyRootFilesystem": true,
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "work",
+                "mountPath": "/work",
+                "readOnly": true
+              }
+            ]
+          }
+        ],
+        "volumes": [
+          {
+            "name": "work",
+            "emptyDir": {
+              "sizeLimit": "16Mi"
+            }
+          },
+          {
+            "name": "ipc",
+            "emptyDir": {
+              "sizeLimit": "16Mi"
+            }
+          },
+          {
+            "name": "profile",
+            "emptyDir": {
+              "sizeLimit": "16Mi"
+            }
+          },
+          {
+            "name": "tmp",
+            "emptyDir": {
+              "sizeLimit": "128Mi"
+            }
+          },
+          {
+            "name": "worker-tmp",
+            "emptyDir": {
+              "sizeLimit": "16Mi"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

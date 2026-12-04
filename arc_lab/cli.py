@@ -148,6 +148,7 @@ def main():
     setup.add_argument("--jobs", required=True, type=int)
     setup.add_argument("--kubeconfig", type=Path)
     setup.add_argument("--image")
+    setup.add_argument("--executor", choices=("podman", "k3s"))
     for sub in ("dev-status", "dev-cancel"):
         cmd.add_parser(sub)
     for sub in ("gpu-status", "gpu-cancel"):
@@ -240,7 +241,14 @@ def main():
         if n == "setup":
             from .profiles import setup
 
-            if a.environment == "dev-cpu":
+            if a.executor and a.environment != "scoped-edit-cpu":
+                raise ValueError("executor selection requires scoped-edit-cpu")
+            if a.environment == "scoped-edit-cpu":
+                from . import edit_smoke
+                if a.image or a.kubeconfig:
+                    raise ValueError("fixed image and scoped projected identity required")
+                out = edit_smoke.setup(lab, a.executor, a.jobs)
+            elif a.environment == "dev-cpu":
                 from .dev_cpu import setup as dev_setup
 
                 if a.image or a.kubeconfig:
@@ -291,7 +299,10 @@ def main():
         elif n == "job":
             from .profiles import job
 
-            if a.environment == "dev-cpu":
+            if a.environment == "scoped-edit-cpu":
+                from . import edit_smoke
+                out = edit_smoke.job(lab, a.prompt, a.evaluator)
+            elif a.environment == "dev-cpu":
                 from .dev_cpu import job as dev_job
 
                 out = dev_job(lab, a.prompt, a.evaluator)

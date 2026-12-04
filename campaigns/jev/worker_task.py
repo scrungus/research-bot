@@ -116,6 +116,15 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             accepted, seed, dependencies = accepted_arity.prepare(accepted_directory, os.environ["ARC_JEV_PRODUCT_REPO"],
                                                     campaign, task_id or operation, packet, grader_pin=accepted_scorer.verify(spec) if scorer else
                                                     product_worker.sha(Path(accepted_field.__file__).read_bytes()+spec["evaluator_sha256"].encode()+spec["field"].encode()) if field else None, path=packet["path"])
+        from arc_lab import patch_executor
+        executor = patch_executor.selection(packet.get("environment_revision"))
+        if executor == "k3s":
+            if accepted is None or "worker_check" in packet:
+                raise ValueError("k3s requires accepted source and structured edits without in-turn checks")
+            patch_executor.preflight()
+            record(dict(executor=executor, environment_revision=packet["environment_revision"]))
+        if accepted is not None:
+            patch_executor.bind(db, packet["environment_revision"], executor)
         if not token_usage.reserve(db, operation, limit, profile=profile,task_id=task_id,
                 **({"repair": (spec["repair"]["original_worker"], product_worker.sha(json.dumps(spec["repair"],sort_keys=True).encode()))}
                    if spec and "repair" in spec else {})):
@@ -132,6 +141,7 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             from arc_lab.launcher import phase
             account.launch_phase = lambda name, code: phase(db, operation, name, code)
         if accepted is not None:
+            account.launch_phase.worker_executor = executor
             account.launch_phase.tree_seed = seed
             account.launch_phase.vendor_seed = dependencies
             account.launch_phase.cargo_feedback = "worker_check" in packet
@@ -140,6 +150,17 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             record({"receipt": receipt})
             if not account(receipt):
                 raise ValueError("unknown worker usage")
+            if executor == "k3s":
+                if answer.get("base_sha256") != packet["base_sha256"] or answer.get("path") != packet["path"]:
+                    raise ValueError("worker answer does not match admitted base")
+                base = {key:packet[key] for key in ("path","base_sha256","source")}
+                proposal = getattr(account.launch_phase, "scoped_edits", None)
+                if proposal is None:
+                    raise ValueError("provider omitted scoped edit artifact")
+                assembled = patch_executor.execute(operation, dict(base=base,proposal=proposal),state/"executor")
+                if assembled != answer:
+                    raise ValueError("provider and worker candidate differ")
+                answer = assembled
             if spec or task == "jev-cli-arity":
                 try:
                     if spec and "repair" in spec:
@@ -167,6 +188,9 @@ def run_task(state, db, limit, profile, invoke, *, task_id=None, task="rank-key"
             from arc_lab.bounded_loop import WorkerRejected
             from arc_lab.inference import Failure
             import re
+            if isinstance(exc, patch_executor.Rejected):
+                record(dict(state="failed", reason=str(exc), operation=operation, task_id=task_id))
+                raise WorkerRejected(operation, receipt["output_sha"], digest(path.read_bytes()), str(exc)) from None
             if (isinstance(exc, Failure) and exc.kind == "invalid_output"
                     and re.fullmatch("[a-f0-9]{64}", exc.output_sha or "")
                     and exc.usage.final and exc.usage.receipt_id and token_usage.counts(exc.usage.counters)

@@ -1,0 +1,5 @@
+{
+  "fixture_git": "607bf742f4afcac3c157db0527980ec2595384cf",
+  "cli": "localhost/arc-fixture-cli@sha256:a7212f2085672b15cb34b78724721d521b519f3b0e59aa15469f8755f42783af",
+  "control": "localhost/arc-fixture-control@sha256:42123bf9e94ec172e473e425e56afacf9a64dda9fd277aaab2c68e88aad6624e"
+}

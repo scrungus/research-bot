@@ -80,6 +80,11 @@ prod=(src/"preflight").read_text()
 body=prod.split('       cc -static -Wall',1)[1].split('\n       exit\n',1)[0]
 body=('cc -static -Wall'+body).replace('--volume "$profile_mount"','--tmpfs /profile:rw,mode=1777').replace('--network "$name" --dns none --no-hosts','--network "container:$ARC_FIXTURE_ISSUER"').replace('"localhost/$name-cli"','"$ARC_FIXTURE_IMAGE"').replace(' -c \'forced_login_method="chatgpt"\' -c \'model_provider="openai"\'',' -c \'model_provider="fixture"\' -c \'model_providers.fixture.name="fixture"\' -c \'model_providers.fixture.base_url="http://127.0.0.1:8787/v1"\' -c \'model_providers.fixture.wire_api="responses"\'')
 assert 'model_provider="openai"' not in body
+if os.environ["ARC_TEST_SCENARIO"] == "serial":
+ marker='         tree_collect "$base"'
+ assert body.count(marker)==1
+ body=body.replace(marker,marker+'\n         python3 "$src/../tests/checkout-frame-fixture.py" "$root"')
+
 header=prod[prod.index('restrictions=(-a'):prod.index('if ! "${run[@]}" "${fixture[@]}"')]
 wrapper=Path(os.environ["ARC_FIXTURE_STAGE"])/"wrapper"
 wrapper.write_text("""#!/bin/bash
@@ -98,6 +103,17 @@ base=docker.io/library/alpine@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801
 flags=(--read-only --cap-drop all --security-opt no-new-privileges --http-proxy=false --log-driver=none)
 proxy=
 """+header+body)
+if os.environ.get("ARC_CHECKOUT_LIMIT_FIXTURE") == "1":
+ assert os.environ["ARC_TEST_SCENARIO"] == "serial"
+ handoff=(src/"snapshot-handoff").read_text()
+ assert handoff.count("--memory 2g --cpus 2") == 2
+ limited=wrapper.with_name("limited-handoff")
+ limited.write_text(handoff.replace("--memory 2g --cpus 2","--memory 512m --cpus 1"))
+ content=wrapper.read_text()
+ assert content.count('source "$src/snapshot-handoff"')==1
+ assert content.count("flags=(--read-only")==1
+ wrapper.write_text(content.replace('source "$src/snapshot-handoff"', 'source "$ARC_FIXTURE_STAGE/limited-handoff"')
+                    .replace("flags=(--read-only","flags=(--memory 512m --cpus 1 --pids-limit 128 --read-only"))
 wrapper.chmod(0o700)
 GEN
 cd ..
@@ -181,6 +197,7 @@ with patch.object(launcher,"WRAPPER",st/"wrapper"),patch.object(commission,"brie
   print("PASS concurrent pairs, retained conflict, planner resolution and independently graded combined tip",flush=True)
   sys.exit(0)
  for idx in range(2):
+  os.environ["ARC_FIXTURE_PARENT"]=parent
   state=st/str(idx)
   argv=["commission",str(st),str(state),"--mastermind-backend","fixture","--worker-backend","codex-snapshot","--enable-worker-task","jev-cli-arity","--worker-only","--accepted-source",str(st/"accepted"),"--token-limit","500","--role-config",str(config)]
   task="jev-cli-arity"
